@@ -1,0 +1,78 @@
+name: FilingGraph Live External Watchdog
+
+on:
+  schedule:
+    - cron: '55 14 * * *' # 7:55 AM America/Phoenix (5 min before daily 8 AM digest)
+  workflow_dispatch:
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check live FilingGraph API, SEC EDGAR, XBRL, MCP, pSEO & Auth Boundary
+        run: |
+          node --input-type=module - <<'EOF'
+          const BASE = 'https://filinggraph.cloud.run';
+          const checks = [];
+
+          async function check(id, fn) {
+            const t0 = Date.now();
+            try {
+              const detail = await fn();
+              checks.push({ id, status: 'pass', ms: Date.now() - t0, detail });
+            } catch (err) {
+              checks.push({ id, status: 'fail', ms: Date.now() - t0, error: err.message });
+            }
+          }
+
+          await check('health', async () => {
+            const r = await fetch(`${BASE}/api/v1/health`);
+            const d = await r.json();
+            if (!r.ok || d.status !== 'ok') throw new Error(`HTTP ${r.status}`);
+            return `v${d.version}`;
+          });
+
+          await check('company_aapl', async () => {
+            const r = await fetch(`${BASE}/api/v1/companies/AAPL`);
+            const d = await r.json();
+            if (!r.ok || !Array.isArray(d.filings) || d.filings.length === 0) throw new Error(`HTTP ${r.status}`);
+            return `${d.filings.length} filings`;
+          });
+
+          await check('financials_aapl', async () => {
+            const r = await fetch(`${BASE}/api/v1/companies/AAPL/financials`);
+            const d = await r.json();
+            if (!r.ok || !d.summary?.revenue) throw new Error(`HTTP ${r.status}`);
+            return `rev=${d.summary.revenue.value}`;
+          });
+
+          await check('mcp_tools_list', async () => {
+            const r = await fetch(`${BASE}/mcp`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+            });
+            const d = await r.json();
+            const tools = d?.result?.tools?.map(t => t.name) || [];
+            if (!r.ok || tools.length < 3) throw new Error(`HTTP ${r.status} tools=${tools.length}`);
+            return tools.join(',');
+          });
+
+          await check('sitemap_xml', async () => {
+            const r = await fetch(`${BASE}/sitemap.xml`);
+            const text = await r.text();
+            const count = (text.match(/<loc>/g) || []).length;
+            if (!r.ok || count < 500) throw new Error(`HTTP ${r.status} urls=${count}`);
+            return `${count} URLs`;
+          });
+
+          await check('auth_boundary', async () => {
+            const r = await fetch(`${BASE}/api/portal/keys`, { method: 'POST' });
+            if (r.status !== 401) throw new Error(`Expected 401, got ${r.status}`);
+            return '401 enforced';
+          });
+
+          console.log(JSON.stringify({ checkedAt: new Date().toISOString(), baseUrl: BASE, checks }, null, 2));
+          const failed = checks.filter(c => c.status === 'fail');
+          if (failed.length > 0) process.exit(1);
+          EOF
