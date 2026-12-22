@@ -1,0 +1,31 @@
+{
+  "name": "filinggraph-mcp",
+  "version": "1.0.0",
+  "description": "MCP stdio bridge and SDK starter kit for FilingGraph API — normalized SEC EDGAR filings and XBRL financials.",
+  "type": "module",
+  "bin": {
+    "filinggraph-mcp": "./bin/filinggraph-mcp.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ashaffs94/filinggraph-mcp.git"
+  },
+  "homepage": "https://filinggraph.cloud.run",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "sec",
+    "edgar",
+    "xbrl",
+    "financials",
+    "10-k",
+    "10-q",
+    "8-k",
+    "fintech",
+    "ai-agents"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
